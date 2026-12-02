@@ -4,7 +4,7 @@ import { $, escape, html, icon } from '../core/dom.js';
 import { app } from '../core/app.js';
 import { clockAt, consequenceText, editLines } from '../model/plan.js';
 import { applyReviewed, checkDraft, discardDraft } from './draft.js';
-import { hasDraft, intents, plan, zoneName } from './state.js';
+import { hasDraft, plan, zoneName } from './state.js';
 import { openZone } from './zone-sheet.js';
 
 const TONE = { busy: '', error: 'danger', none: '', fits: 'leaf', consequence: 'amber', 'needs-adjustment': 'amber' };
@@ -23,9 +23,18 @@ export const problemZones = () =>
 
 /** Seasonal zones that are off now but wouldn't fit if turned on, as names; '' when none. */
 const offZonesNote = () => {
-  if (plan.review?.assessment?.outlook !== 'needs-adjustment') return '';
-  const off = (plan.review.seasonalZones ?? []).filter(z => intents()[z.id]?.enabled === false);
-  return off.length ? `${off.map(z => z.name).join(', ')} wouldn’t fit if turned on` : '';
+  const on = (plan.review?.assessment?.scenarios ?? []).find(r => r.id === 'seasonal-on');
+  return on?.status === 'needs-adjustment' && on.changedZoneIds?.length
+    ? `${on.changedZoneIds.map(zoneName).join(', ')} wouldn’t fit if turned on`
+    : '';
+};
+
+/** "This plan", or "If Vineyard Top and Vineyard Bottom are turned on": only the zones that would switch. */
+const scenarioTitle = r => {
+  const names = (r.changedZoneIds ?? []).map(zoneName);
+  if (!names.length) return r.label;
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  return `If ${list} ${names.length > 1 ? 'are' : 'is'} turned ${r.id === 'seasonal-on' ? 'on' : 'off'}`;
 };
 
 const problemText = r => {
@@ -126,12 +135,10 @@ export function renderFit(resolved) {
     'plan-fit-scenarios',
     scenarios
       .map(r => {
-        const seasonal =
-          r.id === 'current' ? '' : ` (${(plan.review.seasonalZones ?? []).map(z => z.name).join(', ')})`;
         const text =
           r.status === 'needs-adjustment'
             ? r.hypothetical
-              ? `Wouldn’t fit as planned. Nothing to change now; this matters when you turn them on. ${problemText(r)}`
+              ? `Nothing to change now. ${problemText(r)}`
               : problemText(r)
             : consequenceText(r) ||
               `Fits ${r.maxConcurrent === 2 ? 'with up to two zones at once' : 'with one zone at a time'}.`;
@@ -144,7 +151,7 @@ export function renderFit(resolved) {
                 )
                 .join('')
             : '';
-        return `<div class="fit-scenario ${r.hypothetical ? 'ahead' : r.status}">${scenarios.length > 1 ? `<b>${escape(r.label + seasonal)}</b>` : ''}<p>${escape(text)}${r.sunriseKnown === false ? ' Sunrise is estimated.' : ''}</p>${fix ? `<div class="fit-fixes">${fix}</div>` : ''}<details><summary>Details</summary><p>${escape(r.detail)}</p></details></div>`;
+        return `<div class="fit-scenario ${r.hypothetical ? 'ahead' : r.status}">${scenarios.length > 1 ? `<b>${escape(scenarioTitle(r))}</b>` : ''}<p>${escape(text)}${r.sunriseKnown === false ? ' Sunrise is estimated.' : ''}</p>${fix ? `<div class="fit-fixes">${fix}</div>` : ''}<details><summary>Details</summary><p>${escape(r.detail)}</p></details></div>`;
       })
       .join(''),
   );

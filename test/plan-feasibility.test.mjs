@@ -18,7 +18,38 @@ test('a full ten-program seasonal plan still reports fits without pretending cap
   const report = assessPlan(input);
   assert.equal(report.status, 'fits');
   assert.equal(report.scenarios.find(s => s.id === 'seasonal-on').programs, 10);
-  assert.equal(report.scenarios.find(s => s.id === 'seasonal-off').programs, 9);
+  assert.equal(report.scenarios.find(s => s.id === 'current').programs, 9);
+});
+
+test('only look-aheads that switch a zone are checked, and they name just those zones', () => {
+  // The vineyards are off: "turned off" would repeat this plan.
+  assert.deepEqual(
+    assessPlan(input).scenarios.map(s => [s.id, s.changedZoneIds]),
+    [
+      ['current', []],
+      ['seasonal-on', ['15', '16']],
+    ],
+  );
+  const after = structuredClone(input.before);
+  for (const id of ['15', '16']) after.intents[id] = { ...after.intents[id], enabled: true };
+  assert.deepEqual(
+    assessPlan({ ...input, after }).scenarios.map(s => s.id),
+    ['current', 'seasonal-off'],
+  );
+  after.intents['16'].enabled = false;
+  const mixed = assessPlan({ ...input, after }).scenarios;
+  assert.deepEqual(
+    mixed.map(s => [s.id, s.changedZoneIds]),
+    [
+      ['current', []],
+      ['seasonal-off', ['15']],
+      ['seasonal-on', ['16']],
+    ],
+  );
+  assert.deepEqual(
+    assessPlan({ ...input, seasonalZoneIds: [] }).scenarios.map(s => s.id),
+    ['current'],
+  );
 });
 
 test('with the vineyards off, a pattern that only fails vineyard-on is a look ahead, not a fix', () => {

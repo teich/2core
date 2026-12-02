@@ -582,7 +582,11 @@ test('seasonal selections persist after enabling vineyards and global scaling ig
   assert.notEqual(review.assessment.status, 'needs-adjustment');
   engine.planEditApply({ change, token: review.token });
   assert.deepEqual(store.get('planSeasonalZones'), ['15', '16']);
-  assert.equal(engine.planEditPreview().assessment.scenarios.length, 3);
+  // Both vineyards are on now, so the only look-ahead is turning them off.
+  assert.deepEqual(
+    engine.planEditPreview().assessment.scenarios.map(s => s.id),
+    ['current', 'seasonal-off'],
+  );
   assert.equal(engine.programPreview().status, 'candidate');
 });
 
