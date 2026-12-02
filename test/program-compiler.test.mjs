@@ -196,6 +196,23 @@ test('seasonal scaling is applied once; sunrise uses the earliest morning in the
   assert.ok(p.nights.every(n => n.finish <= 1740));
 });
 
+test("seasonal percentages compile: adjusted runs snap to the controller's ten-second steps", () => {
+  // 25 min at 85% is 1275 s and 23 min at 80% is 1104 s: neither is storable as-is.
+  for (const [seconds, seasonalPercent, expected] of [
+    [1500, 85, 1280],
+    [1380, 80, 1100],
+    [300, 85, 260],
+    [250, 90, 225],
+  ]) {
+    const p = small([60], { intents: { 0: { seconds, seasonalPercent, cadence: { every: 2 } } } });
+    assert.equal(p.status, 'candidate', `${seconds}s at ${seasonalPercent}%`);
+    assert.equal(p.programs[0].steps[0].seconds, expected);
+  }
+  // The 100% baseline is never rounded: an unstorable baseline is still reported.
+  const raw = small([60], { intents: { 0: { seconds: 1275, cadence: { every: 2 } } } });
+  assert.ok(raw.issues.some(i => i.code === 'runtime-precision'));
+});
+
 test('empty plans and unknown sunrise are represented explicitly', () => {
   const p = small([], { sunriseAt: () => null });
   assert.equal(p.status, 'candidate');
