@@ -390,3 +390,35 @@ test('without an install record, the baseline is taken when the controller holds
   assert.equal(engine.state().nights.sync.state, 'matches');
   assert.equal(store.get('programsInstalled').kind, 'matched the plan');
 });
+
+test('each publish records when it finished and synced, its program changes and the plan edits it carried', async t => {
+  const { engine, store } = await installed(t);
+  let last = engine.state().publish.last;
+  assert.equal(engine.state().publish.state, 'matches');
+  assert.ok(last.at && last.syncedAt, JSON.stringify(last));
+  assert.equal(last.outcome, 'synced');
+  assert.ok(last.programs > 0 && last.changes.length > 0);
+  // The first publish: 2core didn't know the plan before it.
+  assert.equal(last.edits, null);
+
+  engine.intent('3', { seconds: 600 });
+  const preview = engine.programInstallPreview();
+  assert.equal((await engine.programInstall({ token: preview.token })).outcome, 'synced');
+  last = engine.state().publish.last;
+  assert.deepEqual(last.edits.zones, [{ zone: '3', fields: [{ field: 'seconds', before: 1380, after: 600 }] }]);
+  assert.ok(last.changes.every(c => /^Program \d+: /.test(c)));
+
+  // A rename keeps the last publish.
+  const slot = store.get('programs').list[0].ID;
+  await engine.programRename({ names: { [slot]: 'Renamed' } });
+  assert.deepEqual(engine.state().publish.last.edits, last.edits);
+
+  // Published before 2core kept this: read from the job log, without the edits.
+  const record = store.get('programsInstalled');
+  delete record.lastPublish;
+  store.set('programsInstalled', { ...record, kind: 'install plan' });
+  engine.nightChecks.cache = null;
+  const backfilled = engine.state().publish.last;
+  assert.equal(backfilled.edits, null);
+  assert.ok(backfilled.at && backfilled.programs > 0);
+});

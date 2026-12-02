@@ -5,7 +5,7 @@ import { Store } from '../server/store.mjs';
 import { Engine } from '../server/engine.mjs';
 import { DemoDriver } from '../server/demo.mjs';
 import { DEFAULT_SETTINGS } from '../lib/planner.mjs';
-import { editLines, minuteLines, nightLines, publishBar, windowNote } from '../web/model/publish.js';
+import { editLines, lastPublishView, minuteLines, nightLines, publishBar, windowNote } from '../web/model/publish.js';
 
 const intent = extra => ({ seconds: 1200, cadence: { every: 2 }, enabled: true, firstDue: '2026-11-13', ...extra });
 
@@ -167,6 +167,39 @@ test('the app words the edits, the nights and the publish bar', () => {
   assert.equal(bar.action, 'Review and publish');
   assert.equal(publishBar({ state: 'controller changed', message: 'm' }, day).tone, 'bad');
   assert.equal(publishBar(undefined, day), null);
+  const at = '2026-12-02T16:14:00Z',
+    time = iso => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  assert.equal(
+    publishBar({ state: 'matches', since: 'x', last: { at } }, day).detail,
+    `Published Oct 28 at ${time(at)}`,
+  );
+
+  const last = {
+    at,
+    syncedAt: '2026-12-02T16:17:00Z',
+    outcome: 'synced',
+    programs: 2,
+    changes: ['Program 1: start 10:00pm → 10:30pm'],
+    edits: { zones: [{ zone: '2', fields: [{ field: 'seasonalPercent', before: 100, after: 80 }] }], settings: [] },
+  };
+  const view = lastPublishView(last, day, names);
+  assert.equal(
+    view.status,
+    `Published Oct 28 at ${time(at)}. Tucor finished syncing it to the controller at ${time(last.syncedAt)}. It changed 2 programs.`,
+  );
+  assert.deepEqual(view.edits, [{ title: names[2], detail: 'Seasonal 100% → 80%' }]);
+  assert.deepEqual(view.changes, last.changes);
+  assert.match(
+    lastPublishView({ ...last, syncedAt: null, outcome: 'nothing to change', programs: 0, edits: null }, day, names)
+      .status,
+    /already had it, so nothing needed syncing\.$/,
+  );
+  assert.equal(lastPublishView(null, day, names), null);
+  const seasonal = id => ({ zone: id, fields: [{ field: 'seasonalPercent', before: 100, after: 80 }] });
+  assert.deepEqual(
+    editLines({ zones: ['1', '2', '3', '4'].map(seasonal), settings: [] }, { ...names, 3: 'Orchard', 4: 'Roses' }),
+    [{ title: '4 zones', detail: 'Seasonal 100% → 80% · Rear lawn, Citrus, Orchard, Roses' }],
+  );
 
   const now = Date.parse('2026-11-13T12:00:00');
   const window = { open: true, closesAt: '2026-11-13T21:44:00', opensAt: '2026-11-14T06:30:00' };

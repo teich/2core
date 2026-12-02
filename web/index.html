@@ -688,7 +688,7 @@
       <div class="sheet-body publish-review" aria-live="polite">
         <p id="publish-status" class="muted">Preparing the review…</p>
         <section id="publish-edits-section" hidden>
-          <h3>What you changed</h3>
+          <h3 id="publish-edits-title">What you changed</h3>
           <ul id="publish-edits" class="fit-edits"></ul>
         </section>
         <section id="publish-nights-section" hidden>
@@ -701,11 +701,11 @@
         </section>
         <div id="publish-warnings"></div>
         <details id="publish-programs-section" hidden>
-          <summary>Program by program</summary>
+          <summary id="publish-programs-title">Program by program</summary>
           <ul id="publish-programs" class="install-changes"></ul>
         </details>
         <p id="publish-window" class="hint"></p>
-        <p class="hint">
+        <p id="publish-about" class="hint">
           Publishing writes the plan into the controller’s ten programs and syncs them, keeping the programs as they were so they can be put
           back. It takes a few minutes. Program names stay as they are.
         </p>

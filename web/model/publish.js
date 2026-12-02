@@ -46,7 +46,17 @@ export function editLines(edits, names, intents = {}) {
     const [label, show] = SETTINGS[field] ?? [field, String];
     return { title: label, detail: `${show(before)} → ${show(after)}` };
   });
-  return [...settings, ...zones];
+  return [...settings, ...grouped(zones)];
+}
+
+/** Three or more zones with the same change, such as a new seasonal percentage, read as one line. */
+function grouped(lines) {
+  const byDetail = Map.groupBy(lines, l => l.detail);
+  return [...byDetail].flatMap(([detail, same]) =>
+    same.length < 3
+      ? same
+      : [{ title: `${same.length} zones`, detail: `${detail} · ${same.map(l => l.title).join(', ')}` }],
+  );
 }
 
 /** How many edits, as `3 changes`. */
@@ -98,6 +108,32 @@ export function windowNote(window, now = Date.now()) {
 }
 
 /**
+ * The publish that put the controller's programs there, as words: a `status`
+ * sentence, the plan `edits` it carried (editLines), and its program changes.
+ * Null when 2core doesn't know of one.
+ * @param {any} last The state's `publish.last`.
+ * @param {(iso: string) => string} day `today` or `Oct 28`.
+ * @param {Record<string, string>} names @param {Record<string, any>} [intents]
+ */
+export function lastPublishView(last, day, names, intents = {}) {
+  if (!last?.at) return null;
+  const when = `${day(last.at)} at ${time(last.at)}`;
+  const synced = last.syncedAt
+    ? ` Tucor finished syncing it to the controller at ${time(last.syncedAt)}.`
+    : last.outcome === 'nothing to change' || last.outcome === 'already synced'
+      ? ' The controller already had it, so nothing needed syncing.'
+      : '';
+  const programs = last.programs ? ` It changed ${last.programs} program${last.programs === 1 ? '' : 's'}.` : '';
+  const edits = last.edits ? editLines(last.edits, names, intents) : [];
+  return {
+    status: `Published ${when}.${synced}${programs}`,
+    edits,
+    // Without the plan edits (a publish from before 2core kept them), the programs say what changed.
+    changes: last.changes ?? [],
+  };
+}
+
+/**
  * The bar at the top of the Plan tab: `{ title, detail, tone, action }`, or
  * null to hide it. `action` is the button's words.
  * @param {any} publish The state's `publish`.
@@ -109,14 +145,23 @@ export function publishBar(publish, day) {
   if (publish.state === 'matches')
     return {
       title: 'On the controller',
-      detail: publish.since ? `Published ${day(publish.since)}` : 'The controller runs the saved plan',
+      detail: publish.last?.at
+        ? `Published ${day(publish.last.at)} at ${time(publish.last.at)}`
+        : publish.since
+          ? `Published ${day(publish.since)}`
+          : 'The controller runs the saved plan',
       tone: 'ok',
       action: 'Details',
     };
   if (publish.state === 'plan changed')
     return {
       title: count ? `${editCount(publish.edits)} not published` : 'Not on the controller',
-      detail: count && publish.since ? `Last published ${day(publish.since)}` : publish.message,
+      detail:
+        count && publish.last?.at
+          ? `Last published ${day(publish.last.at)} at ${time(publish.last.at)}`
+          : count && publish.since
+            ? `Last published ${day(publish.since)}`
+            : publish.message,
       tone: 'draft',
       action: 'Review and publish',
     };

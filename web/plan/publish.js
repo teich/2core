@@ -9,7 +9,7 @@ import { act, isBusy, load } from '../core/commands.js';
 import { message } from '../core/message.js';
 import { day } from '../core/format.js';
 import { reviewRows } from '../model/programs.js';
-import { editLines, minuteLines, nightLines, publishBar, windowNote } from '../model/publish.js';
+import { editLines, lastPublishView, minuteLines, nightLines, publishBar, windowNote } from '../model/publish.js';
 import { zones } from './state.js';
 
 /** The install preview under review, with its token. */
@@ -43,6 +43,10 @@ async function open() {
   $('publish-discard-confirm').hidden = true;
   $('publish-status').textContent = 'Preparing the review…';
   const publish = app.state?.publish;
+  $('publish-title').textContent = publish?.state === 'matches' ? 'On the controller' : 'Publish the plan';
+  $('publish-edits-title').textContent = 'What you changed';
+  $('publish-programs-title').textContent = 'Program by program';
+  $('publish-about').hidden = false;
   $('publish-subtitle').textContent = publish?.message ?? '';
   $('publish-discard').hidden = !publish?.edits?.zones.length && !publish?.edits?.settings.length;
   $('publish-dialog').showModal();
@@ -78,7 +82,7 @@ function show() {
   $('publish-warnings').innerHTML = review.warnings.map(w => `<p class="hint">${escape(w.message)}</p>`).join('');
   $('publish-window').textContent = windowNote(review.window);
   if (!rows.length) {
-    $('publish-status').textContent = 'The controller already runs the saved plan. Nothing to publish.';
+    showLastPublish(zoneNames);
     return;
   }
   $('publish-status').textContent =
@@ -91,6 +95,33 @@ function show() {
       : '';
   $('publish-confirm').disabled = Boolean(blocked);
   if (blocked) $('publish-error').textContent = blocked;
+}
+
+/** Nothing to publish: what the last publish did, in place of the review. */
+function showLastPublish(zoneNames) {
+  const last = lastPublishView(app.state?.publish?.last, day, zoneNames, app.state?.plan?.intents);
+  $('publish-about').hidden = true;
+  $('publish-window').textContent = '';
+  if (!last) {
+    $('publish-status').textContent = 'The controller already runs the saved plan. Nothing to publish.';
+    return;
+  }
+  $('publish-status').textContent = `The controller runs the saved plan. ${last.status}`;
+  $('publish-edits-title').textContent = 'What that publish changed';
+  list(
+    'publish-edits',
+    last.edits.length
+      ? last.edits
+      : !last.changes.length
+        ? [{ title: 'Nothing', detail: 'The controller already ran this plan' }]
+        : [],
+  );
+  $('publish-programs-title').textContent = last.edits.length
+    ? 'Program by program'
+    : 'What it changed, program by program';
+  $('publish-programs').innerHTML = last.changes.map(c => `<li><small>${escape(c)}</small></li>`).join('');
+  $('publish-programs-section').hidden = !last.changes.length;
+  $('publish-programs-section').open = !last.edits.length;
 }
 
 export function mount() {
