@@ -15,7 +15,7 @@ import {
   spotOutcome,
   spotTarget,
 } from '../lib/night-checks.mjs';
-import { wateringPlan } from '../lib/publish.mjs';
+import { planChanges, wateringPlan } from '../lib/publish.mjs';
 
 // Nights kept, newest first.
 const KEPT = 14;
@@ -26,6 +26,21 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 const definition = list => JSON.stringify(programDefinition(list));
 // Only what reaches the programs: a comparison-zone choice or an unfinished zone isn't a change to publish.
 const planHash = plan => hash(wateringPlan(plan));
+
+/**
+ * What the owner sees about a publish: when it finished, when Tucor's sync
+ * finished, the programs it changed, and the plan edits it carried (null when
+ * 2core didn't know the plan published before it).
+ * @param {any} job A program job record. @param {any} edits From planChanges, or null.
+ */
+const publishSummary = (job, edits) => ({
+  at: job.finishedAt,
+  syncedAt: job.sync?.finishedAt ?? null,
+  outcome: job.outcome,
+  programs: (job.slots ?? []).filter(s => s.messages?.length).length,
+  changes: job.changes ?? [],
+  edits,
+});
 
 export class NightChecks {
   /** @param {import('./engine.mjs').Engine} engine @param {{ enabled?: boolean }} [options] */
@@ -65,7 +80,7 @@ export class NightChecks {
    * install publishes the saved plan; a rename keeps what was published; a
    * restore or the test leaves programs that aren't the plan.
    */
-  installed(kind) {
+  installed(kind, job = null) {
     const latest = this.store.get('programs');
     if (!latest?.list?.length) return;
     const previous = this.store.get('programsInstalled');
@@ -76,13 +91,36 @@ export class NightChecks {
         : kind === 'rename programs' && previous
           ? { plan: previous.plan, published: previous.published ?? null }
           : { plan: null, published: null };
+    // A rename keeps the last publish; a restore or the test leaves programs that aren't one.
+    const lastPublish =
+      kind === 'install plan' && job
+        ? publishSummary(job, previous?.published ? planChanges(previous.published, plan) : null)
+        : kind === 'rename programs'
+          ? this.lastPublish()
+          : null;
     this.store.set('programsInstalled', {
       at: new Date(this.engine.clock()).toISOString(),
       kind,
       definition: definition(latest.list),
       ...published,
+      lastPublish,
     });
     this.cache = null;
+  }
+  /**
+   * The publish that put the controller's programs there, from publishSummary,
+   * or null. Installs from before 2core kept it are read from the job log,
+   * without the plan edits.
+   */
+  lastPublish() {
+    const baseline = this.store.get('programsInstalled');
+    if (!baseline) return null;
+    if (baseline.lastPublish !== undefined) return baseline.lastPublish;
+    if (baseline.kind !== 'install plan') return null;
+    const job = this.store
+      .get('programTests', [])
+      .find(j => j.kind === 'install plan' && !j.error && j.finishedAt && j.finishedAt <= baseline.at);
+    return job ? publishSummary(job, null) : null;
   }
   /** The plan as last published, or null when 2core doesn't know it. */
   published() {
@@ -112,12 +150,15 @@ export class NightChecks {
     const preview = readToday ? this.engine.programJobs.preview(latest) : null;
     const holdsPlan = preview?.status === 'ready' && !preview.programs.some(p => p.messages.length);
     const adopt = () => {
+      // The programs are unchanged, so the publish that wrote them still holds.
+      const lastPublish = this.lastPublish();
       this.store.set('programsInstalled', {
         at: new Date(this.engine.clock()).toISOString(),
         kind: 'matched the plan',
         definition: definition(latest.list),
         plan,
         published: this.engine.plans.plan(),
+        lastPublish,
       });
       return { state: 'matches', message: 'The controller holds the saved plan' };
     };

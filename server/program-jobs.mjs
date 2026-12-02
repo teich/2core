@@ -188,6 +188,7 @@ export class ProgramJobs {
       state: sync.state,
       message: sync.message,
       since: baseline?.at ?? null,
+      last: this.engine.nightChecks.lastPublish(),
       edits: published ? planChanges(published, saved) : null,
       token: hash({ published, saved }),
       writesEnabled: this.engine.allowProgramWrites,
@@ -379,7 +380,7 @@ export class ProgramJobs {
         session.closePrograms();
         this.store.set('programTests', [record, ...this.store.get('programTests', [])].slice(0, 5));
         // The controller now holds what 2core wrote: the baseline for noticing changes made elsewhere.
-        if (!record.error && SETTLED.includes(record.outcome)) engine.nightChecks.installed(kind);
+        if (!record.error && SETTLED.includes(record.outcome)) engine.nightChecks.installed(kind, record);
       }
     });
   }
