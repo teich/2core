@@ -18,6 +18,8 @@ The production `.env` contains:
 ```dotenv
 TAILSCALE_SOCKET=/run/2core-tailscale/serve.sock
 TAILSCALE_ORIGIN=https://2core.giraffe-gamma.ts.net
+# Optional: set to 0660 when a non-root local reverse proxy (e.g., Caddy in the app's group) connects to the socket.
+# TAILSCALE_SOCKET_MODE=0600
 ```
 
 Compose mounts the private directory into the container. After recreating the service:

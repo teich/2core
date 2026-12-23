@@ -51,6 +51,9 @@ if (Boolean(tailscaleSocket) !== Boolean(tailscaleOrigin))
   throw new Error('TAILSCALE_SOCKET and TAILSCALE_ORIGIN must be set together');
 if (tailscaleOrigin && new URL(tailscaleOrigin).protocol !== 'https:')
   throw new Error('TAILSCALE_ORIGIN must use HTTPS');
+const tailscaleSocketModeRaw = process.env.TAILSCALE_SOCKET_MODE || '0600';
+if (!['0600', '0660'].includes(tailscaleSocketModeRaw)) throw new Error('TAILSCALE_SOCKET_MODE must be 0600 or 0660');
+const tailscaleSocketMode = Number.parseInt(tailscaleSocketModeRaw, 8);
 const tailscaleServer = tailscaleSocket ? createServer(engine, apiKey, { trustedOrigin: tailscaleOrigin }) : null;
 // Live mode doesn't poll Tucor: the app's /api/prepare opens a session while someone
 // is using it, weather automation connects only to write a rain delay, and the
@@ -134,7 +137,7 @@ if (tailscaleServer) {
     tailscaleServer.once('error', reject);
     tailscaleServer.listen(tailscaleSocket, () => resolve(undefined));
   });
-  await chmod(tailscaleSocket, 0o600);
+  await chmod(tailscaleSocket, tailscaleSocketMode);
   console.log('Private Tailscale Serve listener ready');
 }
 for (const signal of ['SIGTERM', 'SIGINT'])
